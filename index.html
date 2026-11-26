@@ -1835,9 +1835,9 @@ function draw(){if(chartRenderTimer){clearTimeout(chartRenderTimer);chartRenderT
 
 // ── HEADER ──
 function hdr(){
-  if(!SESSION)return`<div class="hd"><div class="hi"><div class="hb"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.7</small></div><div class="hsub">Pilotage de chantiers — base centrale</div></div></div><button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button></div></div>`;
+  if(!SESSION)return`<div class="hd"><div class="hi"><div class="hb"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.8</small></div><div class="hsub">Pilotage de chantiers — base centrale</div></div></div><button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button></div></div>`;
   return`<div class="hd"><div class="hi">
-    <div class="hb" onclick="go('projects')" style="cursor:pointer"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.7</small></div><div class="hsub">${V==='projects'?'Portefeuille de projets':escHtml(PROJECT_CONFIG.identity?.name||'Projet')}</div></div></div>
+    <div class="hb" onclick="go('projects')" style="cursor:pointer"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.8</small></div><div class="hsub">${V==='projects'?'Portefeuille de projets':escHtml(PROJECT_CONFIG.identity?.name||'Projet')}</div></div></div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button>
       ${V==='projects'?`<div class="sync-status"><span class="sync-dot sd-green"></span>${PROJECT_REGISTRY.projects.length} projet${PROJECT_REGISTRY.projects.length>1?'s':''}</div>`:`<button class="project-switch" onclick="go('projects')">▦ Tous les projets</button><div class="sync-status"><span class="sync-dot ${online?'sd-green':'sd-red'}"></span>${online?'Base centrale · '+lastSync:'Hors ligne'} ${isConfigured()&&!syncing?'<button class="sync-btn" onclick="reload()">🔄</button>':''}</div>`}
@@ -3653,6 +3653,45 @@ function renderMonthlyWorks(mKeys){
 function monthlyActivityButtons(){return`<div class="monthly-activity-buttons" role="group" aria-label="Métier affiché">${Object.keys(DG_ACTIVITY_LABELS).filter(k=>k!=='s'||weldingVisible()).map(k=>`<button class="bs" aria-pressed="${DG_ACT_PIVOT===k}" style="${DG_ACT_PIVOT===k?`background:${DG_ACTIVITY_COLORS[k]};color:white;border-color:${DG_ACTIVITY_COLORS[k]}`:''}" onclick="setDGActivity('${k}')">${DG_ACTIVITY_LABELS[k]}</button>`).join('')}</div>`;}
 
 
+// Projection d'affichage uniquement : les anciens cumuls GC ne prouvent pas une réception.
+function azaguieRegardsEvidence(front,upTo='9999-12-31'){
+  const ids=new Set(Array.from({length:Math.max(0,+front.regards||0)},(_,i)=>regardId(front,i)));
+  const stages={};let legacyCompleted=0;
+  dbDates().filter(date=>date<=upTo).sort().forEach(date=>{
+    const report=db[date],entry=report?.loc?.[front.id];
+    if(!entry)return;
+    const legacy=entry.gc;
+    if(legacy!==null&&legacy!==undefined&&String(legacy).trim()!==''&&Number.isFinite(+legacy))legacyCompleted=Math.max(legacyCompleted,Math.min(ids.size,Math.max(0,Math.round(+legacy))));
+    Object.entries(report.finitions?.regards?.[front.id]||{}).forEach(([id,update])=>{
+      const stage=typeof update==='string'?update:update?.stage;
+      if(ids.has(id)&&Object.prototype.hasOwnProperty.call(GC_STAGES,stage))stages[id]=stage;
+    });
+  });
+  const values=Object.values(stages);
+  return{recorded:values.length,received:values.filter(stage=>stage==='receptionne').length,
+    explicitDone:values.filter(stage=>stageProgress(stage)>=1).length,
+    allNotStarted:values.length===ids.size&&values.every(stage=>stage==='non_demarre'),legacyCompleted};
+}
+function renderAzaguieRegardsCard(front,completed,physicalRate){
+  const planned=+front.regards||0;if(planned<=0)return'';
+  const evidence=azaguieRegardsEvidence(front);
+  const rate=Math.min(100,Math.max(0,+physicalRate||0));
+  let note;
+  if(!evidence.recorded)note=evidence.legacyCompleted>0?'Ancien cumul GC conservé ; aucune réception explicitement renseignée.':'Pas encore saisi dans SIYO Pilot.';
+  else if(evidence.legacyCompleted>evidence.explicitDone)note='Ancien cumul GC conservé · états détaillés à rapprocher.';
+  else if(evidence.allNotStarted&&completed===0&&rate===0)note='Non-démarrage explicitement renseigné pour tous les regards.';
+  else note=`${evidence.recorded}/${planned} regards avec un état renseigné${evidence.recorded<planned?' · suivi partiel.':'.'}`;
+  const pct=rate.toLocaleString('fr-FR',{maximumFractionDigits:1});
+  return`<div class="kc" data-azaguie-regards="${escHtml(front.id)}">
+    <div class="kl">Regards GC</div>
+    <div class="kv" style="font-size:20px">${completed}/${planned}</div>
+    <div style="font-size:10px;color:#5a6778;margin-top:3px">Terminés enregistrés / prévus</div>
+    <div style="font-size:10px;color:#5a6778;margin-top:8px">Avancement physique enregistré</div>
+    <div class="bw"><div class="pbb"><div class="bf" style="width:${rate}%;background:${cP(rate)}"></div></div><span class="bla" style="color:${cP(rate)}">${pct} %</span></div>
+    <div style="font-size:10px;color:#5a6778;margin-top:5px">Dont ${evidence.received} réceptionné${evidence.received>1?'s':''} (état explicite)</div>
+    <div style="font-size:10px;color:#8a95a5;margin-top:5px">${escHtml(note)}</div>
+  </div>`;
+}
 function pgDG(){
   let cu=cumul('9999-12-31');
   if(safeMode)cu=safeCumul(cu);
@@ -4076,7 +4115,7 @@ function pgDG(){
       </div>
       <div class="kr" style="margin-bottom:8px">
         <div class="kc"><div class="kl">Reste à poser</div><div class="kv" style="font-size:16px;color:${zReste>0.05?'#e74c3c':'#36b37e'}">${fmt(zReste)} ml</div><div style="font-size:10px;color:#8a95a5;margin-top:5px">${zReste>0.05?(100-zPosePct).toFixed(1)+'% du linéaire':'Pose achevée'}</div></div>
-        <div class="kc"><div class="kl">Regards GC</div>${zRegProgress>0?`<div class="kv" style="font-size:16px">${zRates.gc.toFixed(1)}%</div>${bar(zRates.gc)}<div style="font-size:9px;color:#8a95a5;margin-top:3px">${zRegFait} / ${zRegPrevu} réceptionnés</div>`:`<div class="kv" style="font-size:14px;color:#d97706">Non renseigné</div><div style="font-size:10px;color:#8a95a5;margin-top:5px">${zRegPrevu} regards prévus</div>`}</div>
+        ${separateFronts?renderAzaguieRegardsCard(locs[0],zRegFait,zRates.gc):`<div class="kc"><div class="kl">Regards GC</div>${zRegProgress>0?`<div class="kv" style="font-size:16px">${zRates.gc.toFixed(1)}%</div>${bar(zRates.gc)}<div style="font-size:9px;color:#8a95a5;margin-top:3px">${zRegFait} / ${zRegPrevu} réceptionnés</div>`:`<div class="kv" style="font-size:14px;color:#d97706">Non renseigné</div><div style="font-size:10px;color:#8a95a5;margin-top:5px">${zRegPrevu} regards prévus</div>`}</div>`}
         <div class="kc"><div class="kl">Contraintes actives</div><div class="kv" style="font-size:16px;color:${zConstraints>0?'#d97706':'#36b37e'}">${zConstraints}</div><div style="font-size:10px;color:#8a95a5;margin-top:5px">${zConstraints>0?'à suivre dans le registre':'aucune à suivre'}</div></div>
       </div>
       <div style="font-size:11px;color:#5a6778;padding-top:8px;border-top:1px solid #eef1f5">${frontText}</div>
