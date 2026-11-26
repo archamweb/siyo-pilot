@@ -1835,9 +1835,9 @@ function draw(){if(chartRenderTimer){clearTimeout(chartRenderTimer);chartRenderT
 
 // ── HEADER ──
 function hdr(){
-  if(!SESSION)return`<div class="hd"><div class="hi"><div class="hb"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.6</small></div><div class="hsub">Pilotage de chantiers — base centrale</div></div></div><button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button></div></div>`;
+  if(!SESSION)return`<div class="hd"><div class="hi"><div class="hb"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.7</small></div><div class="hsub">Pilotage de chantiers — base centrale</div></div></div><button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button></div></div>`;
   return`<div class="hd"><div class="hi">
-    <div class="hb" onclick="go('projects')" style="cursor:pointer"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.6</small></div><div class="hsub">${V==='projects'?'Portefeuille de projets':escHtml(PROJECT_CONFIG.identity?.name||'Projet')}</div></div></div>
+    <div class="hb" onclick="go('projects')" style="cursor:pointer"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.7</small></div><div class="hsub">${V==='projects'?'Portefeuille de projets':escHtml(PROJECT_CONFIG.identity?.name||'Projet')}</div></div></div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button>
       ${V==='projects'?`<div class="sync-status"><span class="sync-dot sd-green"></span>${PROJECT_REGISTRY.projects.length} projet${PROJECT_REGISTRY.projects.length>1?'s':''}</div>`:`<button class="project-switch" onclick="go('projects')">▦ Tous les projets</button><div class="sync-status"><span class="sync-dot ${online?'sd-green':'sd-red'}"></span>${online?'Base centrale · '+lastSync:'Hors ligne'} ${isConfigured()&&!syncing?'<button class="sync-btn" onclick="reload()">🔄</button>':''}</div>`}
@@ -3990,10 +3990,26 @@ function pgDG(){
     <div style="font-size:10px;color:#8a95a5;margin-top:7px;font-style:italic">Les valeurs principales utilisent la pose retenue par DN. Les cumuls saisis et l'indice opérationnel interne restent disponibles dans les détails techniques. « Non renseigné » ne signifie pas qu'aucun regard n'a été réalisé.</div>
     </div>`;
 
-  // ── 4. Synthèse par zone ──
-  h+=`<div class="st">Synthèse par zone</div><div class="g2">`;
-  ZN.forEach(zone=>{
-    const locs=LOC.filter(l=>l.z===zone);
+  // ── 4. Synthèse par zone / fronts d’Azaguié ──
+  const identity=PROJECT_CONFIG.identity||{};
+  const isAzaguie=[identity.name,identity.shortName,identity.code]
+    .some(value=>projectIdSlug(value).split('-').includes('azaguie'));
+  // L'affichage ne découpe pas les anciennes configurations : il lit les cinq fronts distincts enregistrés.
+  const expectedFronts=[315,225,160,110,63];
+  const configuredFronts=isAzaguie?LOC.map(front=>{
+    const dns=[...new Set(front.zones.flatMap(segment=>Object.keys(segment.dn||{})))];
+    return {front,dn:dns.length===1?Number(dns[0]):null};
+  }):[];
+  const separateFronts=configuredFronts.length===expectedFronts.length
+    &&expectedFronts.every(dn=>configuredFronts.filter(item=>item.dn===dn).length===1);
+  const dashboardGroups=separateFronts
+    ?expectedFronts.map(dn=>{
+      const front=configuredFronts.find(item=>item.dn===dn).front;
+      return {zone:front.z,locs:[front],title:(dn===315?'PEHD':'PVC')+' DN'+dn};
+    })
+    :ZN.map(zone=>({zone,locs:LOC.filter(l=>l.z===zone),title:'Zone '+zone}));
+  h+=`<div class="st">${separateFronts?'Synthèse par front':'Synthèse par zone'}</div><div class="g2">`;
+  dashboardGroups.forEach(({zone,locs,title})=>{
     const zP=locs.reduce((s,l)=>s+l.tot,0);
     const zRaw={bar:0,soud:0,fou:0,pose:0,ess:0};
     const zRet={bar:0,soud:0,fou:0,pose:0,ess:0};
@@ -4049,7 +4065,7 @@ function pgDG(){
     const clr=zone==='Ouest'?'#2c7be5':'#00b8d9';
     h+=`<div class="cd" style="border-top:4px solid ${clr}">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <div style="font-size:16px;font-weight:700;color:#0f1b2d">Zone ${zone}</div>
+        <div style="font-size:16px;font-weight:700;color:#0f1b2d">${separateFronts?escHtml(title):title}</div>
         <div style="text-align:right"><div style="font-size:28px;font-weight:700;color:${cP(zPosePct)}">${zPosePct.toFixed(1)}%</div><div style="font-size:9px;color:#8a95a5">Avancement de la pose</div></div>
       </div>
       <div style="font-size:12px;color:#5a6778;margin-bottom:10px">${locs.length} localités · ${fmt(zP)} ml de référence</div>
