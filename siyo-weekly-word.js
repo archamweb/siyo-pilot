@@ -89,7 +89,7 @@
     var m=model||{}, files=[], docRel=relationship('rIdStyles','styles','styles.xml'), pics='',types={},budget=24*1024*1024;
     list(m.photos).forEach(function(p,i){
       var id=i+1, caption=as(p&&p.caption), img=i<40?photo(p&&p.dataUrl,budget):null;
-      if(!img){if(i<40)pics+=para((caption?caption+' : ':'')+'Photo non intégrée (absente, format non pris en charge ou taille excessive).','Caption');else if(i===40)pics+=para('Les photos suivantes ne sont pas intégrées (limite de 40).','Caption');return;}
+      if(!img){if(i<40)pics+=para((caption?caption+' : ':'')+'Illustration indisponible.','Caption');return;}
       budget-=img.bytes.length;types[img.ext]=true;
       var filename='photo'+id+'.'+img.ext;files.push(['word/media/'+filename,img.bytes]);docRel+=relationship('rIdPhoto'+id,'image','media/'+filename);pics+=picture(img,id,caption);
     });
@@ -98,7 +98,7 @@
       section('02. Tableau statistique des autres activités',table(['Diamètre','Activité','Semaine','Cumul','Objectif','Taux'],['diameter','activity','weekly','total','target','rate'],m.stats))+
       section('03. Activités réalisées',lines(m.activities))+
       section('04. Difficultés rencontrées',list(m.constraints).filter(function(x){return x&&(filled(x.title)||filled(x.text));}).map(function(x){return optional(x.title,'Heading2')+optional(x.text);}).join(''))+
-      section('05. Actions recommandées',lines(m.actions))+section('06. Illustrations du chantier',pics)+section('07. Conclusion',optional(m.conclusion))+section('Notes',lines(m.notes));
+      section('05. Actions recommandées',lines(m.actions))+section('06. Illustrations du chantier',pics)+section('07. Conclusion',optional(m.conclusion))+list(m.notes).filter(filled).map(function(x){return para(x,'Caption');}).join('')+section('Références des annexes',lines(m.annexes));
     var doc=xml+'<w:document xmlns:w="'+ns+'wordprocessingml/2006/main" xmlns:r="'+rel.slice(0,-1)+'" xmlns:wp="'+ns+'drawingml/2006/wordprocessingDrawing" xmlns:a="'+ns+'drawingml/2006/main" xmlns:pic="'+ns+'drawingml/2006/picture"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1320" w:right="1400" w:bottom="1320" w:left="1400" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>';
     var typesXml=xml+'<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+
       Object.keys(types).map(function(ext){return '<Default Extension="'+ext+'" ContentType="image/'+ext+'"/>';}).join('')+

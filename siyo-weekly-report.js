@@ -94,11 +94,23 @@ function model({locs=[],reports={},constraints=[],project,monday,to,start,materi
   const weekAny=gs.some(g=>g.rows.r.wKnown),weekFull=gs.length>0&&gs.every(g=>g.weekAll);
   const cadence=daysWithPose?ml(pos(sums.weekly)/daysWithPose)+'/jour avec pose déclarée ('+daysWithPose+' j)'+(!weekFull?' · indicatif':''):'Non calculée : aucun jour avec pose positive renseignée';
   const conclusion=weekAny?'Pose déclarée cette semaine : '+ml(pos(sums.weekly))+(weekFull?'.':' (données disponibles).')+' Cadence : '+cadence+'.':'Pose hebdomadaire non renseignée. Consulter les saisies avant diffusion.';
+  const hasAnomaly=gs.some(g=>g.anomaly),clientNotes=[];
+  if([...pose,...stats].some(row=>Object.values(row).includes('—')))clientNotes.push('— : donnée non disponible.');
+  if(pose.some(row=>[row.weekly,row.total,row.remaining].some(v=>v.endsWith('*'))))clientNotes.push('* : données partielles.');
+  if(hasAnomaly)clientNotes.push('Écart entre cumul et objectif sur un ou plusieurs tronçons.');
+  if(sums.correct||gs.some(g=>g.rows.r.adjust))clientNotes.push('Corrections nettes de linéaire : '+ml(pos(sums.correct))+'.');
+  const clientProgress=[(cumulative?ml(pos(sums.pose)):'Cumul non renseigné')+' / '+(goalGood?ml(pos(sums.target)):'objectif non renseigné'),
+    rate===null?'Taux non calculable':fmt(rate)+' %'+(definitive?'':hasAnomaly?' (avec écart)':' (partiel)'),
+    definitive?'Reste : '+remaining:''].filter(Boolean).join(' · ');
+  const clientConclusion=weekAny?'Pose hebdomadaire'+(weekFull?'':' (partielle)')+' : '+ml(pos(sums.weekly))+'.'+
+    (daysWithPose?' Cadence'+(weekFull?'':' indicative')+' : '+ml(pos(sums.weekly)/daysWithPose)+'/jour de pose ('+daysWithPose+' j).':''):'Pose hebdomadaire non renseignée.';
+  const client={summary:stop<sunday?'Situation au '+dd(stop)+'.':'',progress:clientProgress,conclusion:clientConclusion,notes:clientNotes};
   return {title:'Rapport hebdomadaire de suivi des travaux',project,period:'Du '+dd(monday)+' au '+dd(sunday),summary,progress,progressRate:rate,
     pose,stats,activities,constraints:[...cs.values()].map(v=>({title:v.scope+' · '+unique(v.dates).join(', '),text:v.observation+(v.refs.length?' Réf. : '+unique(v.refs).join(', '):'')})),
     actions:unique([...cs.values()].filter(v=>String(v.action).trim()).map(v=>v.scope+' : '+v.action)),photos:[],conclusion,notes,
-    hasData:week.length>0,dates:week,remaining};
+    hasData:week.length>0,dates:week,remaining,client};
 }
+const exportModel=m=>({...m,...m.client,annexes:[]});
 const poseHeads=['Diamètre','Posé semaine','Total posé','Reste à poser','Objectif'];
 const statsHeads=['Diamètre','Activité','Semaine','Total','Objectif','Taux'];
 const poseValues=m=>m.pose.map(x=>[x.diameter,x.weekly,x.total,x.remaining,x.target]);
@@ -149,7 +161,7 @@ async function pdf(m,P,bodySafe){
  }
  function section(no,s){need(44);t(no,x,y,9.5,true,teal);t(s,x+23,y,13,true,navy);y-=23;}
  function table(heads,rows,ww){
-  if(!rows.length){para('Non renseigné dans les saisies de la période.');return;}
+  if(!rows.length){para('Non renseigné.');return;}
   function add(row,header,i){
    const fs=8.6;const lines=row.map((z,j)=>wrap(z,ww[j]-12,fs,header));
    const high=Math.max(...lines.map(a=>a.length))*11+10;
@@ -163,7 +175,7 @@ async function pdf(m,P,bodySafe){
  }
  newPage();para(m.title,{fs:21,b:true,color:navy});
  para(m.project+' | '+m.period,{fs:11,b:true,color:navy});y-=8;
- section('01','Synthèse des activités');para(m.summary);
+ section('01','Synthèse des activités');if(m.summary)para(m.summary);
  table(poseHeads,poseValues(m),[69,110,111,110,width-400]);
  need(76);page.drawRectangle({x,y:y-64,width,height:72,color:light});
  t('Avancement global sur le linéaire objectif',x+10,y-9,11,true,navy);y-=26;
@@ -172,14 +184,14 @@ async function pdf(m,P,bodySafe){
  const fill=(width-20)*Math.max(0,Math.min(100,m.progressRate))/100;
  if(fill>0)page.drawRectangle({x:x+10,y:y-6,width:fill,height:5,color:teal});}y-=37;
  section('02','Tableau statistique des autres activités');table(statsHeads,statsValues(m),[58,139,90,80,77,width-444]);
- section('03','Activités réalisées');if(m.activities.length)m.activities.forEach(v=>para('• '+v));else para('Aucune activité supplémentaire renseignée.');
+ section('03','Activités réalisées');if(m.activities.length)m.activities.forEach(v=>para('• '+v));else para('Non renseigné.');
  if(doc.getPageCount()===1&&m.photos.length&&y<h-260)newPage();
  section('04','Difficultés rencontrées');
  if(m.constraints.length)m.constraints.forEach(q=>{need(35);para(q.title,{b:true});para(q.text);});else para('Aucune difficulté renseignée.');
  section('05','Actions recommandées');if(m.actions.length)m.actions.forEach(v=>para('• '+v));else para('Aucune action renseignée.');
  if(m.photos.length)need(185);
  section('06','Illustrations du chantier');
- if(!m.photos.length)para('Aucune photo sélectionnée.');
+ if(!m.photos.length)para('Aucune illustration jointe.');
  const pw=(width-20)/3;
  for(let i=0;i<m.photos.length;i+=3){
    const row=m.photos.slice(i,i+3), captions=row.map((f,j)=>wrap('Photo '+(i+j+1)+' : '+f.caption,pw-12,8.6,true));
@@ -193,7 +205,6 @@ async function pdf(m,P,bodySafe){
    }
    y-=box+11;
  }
- if(y<157)newPage();
  section('07','Conclusion');para(m.conclusion);
  m.notes.forEach(note=>para(note,{fs:8.5,color:gray}));
  doc.getPages().forEach((p,i)=>{p.drawLine({start:{x,y:42},end:{x:w-x,y:42},thickness:.7,color:light});
@@ -202,7 +213,7 @@ async function pdf(m,P,bodySafe){
  doc.setTitle(safe(m.project)+' | Rapport hebdomadaire');doc.setCreator('SIYO Pilot');
  return doc.save();
 }
-const api=Object.freeze({model,html,pdf});
+const api=Object.freeze({model,html,pdf,exportModel});
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else window.SiyoWeeklyReport=api;
 })();
