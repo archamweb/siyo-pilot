@@ -12,6 +12,9 @@
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <script src="./pwa.js" defer></script>
+<link rel="stylesheet" href="./siyo-weekly-report.css">
+<script src="./siyo-weekly-report.js"></script>
+<script src="./siyo-weekly-word.js"></script>
 <style id="siyo-pwa-style">
 .siyo-pwa-install{background:#2c7be5;color:#fff;border:1px solid #74a6ee;border-radius:8px;padding:9px 12px;min-height:44px;font:600 12px sans-serif;cursor:pointer;white-space:nowrap}
 .siyo-pwa-install[hidden],#siyo-pwa-offline[hidden]{display:none!important}
@@ -1820,12 +1823,13 @@ function pgLogin(){
 
 function draw(){if(chartRenderTimer){clearTimeout(chartRenderTimer);chartRenderTimer=null;}dc();const a=document.getElementById('app');let h=hdr();h+=renderUnsentReportNotice();if(syncing)h+=`<div class="sync-bar">🔄 Synchronisation...</div>`;
   // 'home' et 'dg' pointent tous les deux vers la Synthèse (Accueil = Tableau de bord)
-  if(V==='login')h+=pgLogin();else if(V==='projects')h+=pgProjects();else if(V==='home'||V==='dg')h+=pgDG();else if(V==='saisie'&&canWrite())h+=pgSaisie();else if(V==='rapport')h+=pgRapport();else if(V==='whatsapp')h+=pgWhatsapp();else if(V==='aleas')h+=pgAleas();else if(V==='attach'&&canAccessFinance())h+=pgAttachement();else if(V==='settings'&&canAccessProjectSetup())h+=pgParametrageProjet();else h+=pgDG();
+  if(V==='login')h+=pgLogin();else if(V==='projects')h+=pgProjects();else if(V==='home'||V==='dg')h+=pgDG();else if(V==='saisie'&&canWrite())h+=pgSaisie();else if(V==='rapport')h+=pgRapport();else if(V==='weeklydoc')h+=pgWeeklyDocument();else if(V==='whatsapp')h+=pgWhatsapp();else if(V==='aleas')h+=pgAleas();else if(V==='attach'&&canAccessFinance())h+=pgAttachement();else if(V==='settings'&&canAccessProjectSetup())h+=pgParametrageProjet();else h+=pgDG();
   h+=renderPersonalPasswordDialog();
   a.innerHTML=h;
   window.siyoPwa?.refresh();
   if(V==='saisie'){restoreReportDraft();prepareSaisieMobile();refreshFileEditor();}
   if(V==='rapport')refreshReportFiles();
+  if(V==='weeklydoc')refreshWeeklyDocumentFiles();
   if(!canManagePilotage())document.querySelectorAll('[id^="pilotage"],button[onclick="savePilotageSettings()"]').forEach(el=>el.disabled=true);
   if(constraintEntryFocus&&V==='saisie'){
     constraintEntryFocus=false;
@@ -1835,15 +1839,15 @@ function draw(){if(chartRenderTimer){clearTimeout(chartRenderTimer);chartRenderT
 
 // ── HEADER ──
 function hdr(){
-  if(!SESSION)return`<div class="hd"><div class="hi"><div class="hb"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.8</small></div><div class="hsub">Pilotage de chantiers — base centrale</div></div></div><button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button></div></div>`;
+  if(!SESSION)return`<div class="hd"><div class="hi"><div class="hb"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.10</small></div><div class="hsub">Pilotage de chantiers — base centrale</div></div></div><button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button></div></div>`;
   return`<div class="hd"><div class="hi">
-    <div class="hb" onclick="go('projects')" style="cursor:pointer"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.8</small></div><div class="hsub">${V==='projects'?'Portefeuille de projets':escHtml(PROJECT_CONFIG.identity?.name||'Projet')}</div></div></div>
+    <div class="hb" onclick="go('projects')" style="cursor:pointer"><div class="hlogo">SP</div><div><div class="htit">SIYO Pilot <small style="font-size:10px;opacity:.7">2.9.10</small></div><div class="hsub">${V==='projects'?'Portefeuille de projets':escHtml(PROJECT_CONFIG.identity?.name||'Projet')}</div></div></div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <button type="button" class="siyo-pwa-install" id="siyo-pwa-install" hidden onclick="window.siyoPwa?.install()">Installer SIYO Pilot</button>
       ${V==='projects'?`<div class="sync-status"><span class="sync-dot sd-green"></span>${PROJECT_REGISTRY.projects.length} projet${PROJECT_REGISTRY.projects.length>1?'s':''}</div>`:`<button class="project-switch" onclick="go('projects')">▦ Tous les projets</button><div class="sync-status"><span class="sync-dot ${online?'sd-green':'sd-red'}"></span>${online?'Base centrale · '+lastSync:'Hors ligne'} ${isConfigured()&&!syncing?'<button class="sync-btn" onclick="reload()">🔄</button>':''}</div>`}
       ${personalPasswordEnabled()?'<button type="button" class="project-switch personal-password-account-button" onclick="openPersonalPassword()">Mon compte</button>':''}
       ${SESSION?`<div class="sync-status user-chip" title="${escHtml(PROFILE?.email||'')}"><span class="role-dot role-${escHtml(currentRole())}"></span>${escHtml(PROFILE?.full_name||PROFILE?.email||'')}${V==='projects'?(isAdminUser()?' · Administrateur SIYO':''):' · '+escHtml(CURRENT_USER_CONTEXT.label)}<button class="sync-btn" onclick="logout()" title="Déconnexion">⏻</button></div>`:''}
-      ${V==='projects'?'':`<div class="nv">${[['home','Tableau de bord'],...(canWrite()?[['saisie','Saisie']]:[]),['whatsapp','WhatsApp'],['rapport','Rapport d’avancement'],['aleas','Contraintes'],...(canAccessFinance()?[['attach','Attachement']]:[]),...(canAccessProjectSetup()?[['settings','Paramétrage']]:[])].map(([v,l])=>`<button class="nb ${V===v||(v==='home'&&V==='dg')?'ac':''}" onclick="go('${v}')">${l}</button>`).join('')}</div>`}
+      ${V==='projects'?'':`<div class="nv">${[['home','Tableau de bord'],...(canWrite()?[['saisie','Saisie']]:[]),['whatsapp','WhatsApp'],['rapport','Rapport d’avancement'],['weeklydoc','Rapport hebdomadaire'],['aleas','Contraintes'],...(canAccessFinance()?[['attach','Attachement']]:[]),...(canAccessProjectSetup()?[['settings','Paramétrage']]:[])].map(([v,l])=>`<button class="nb ${V===v||(v==='home'&&V==='dg')?'ac':''}" onclick="go('${v}')">${l}</button>`).join('')}</div>`}
     </div>
   </div></div>`;}
 
@@ -2728,6 +2732,96 @@ function pgWeekly(embedded=false){
   if(m.constraints.length)h+=`<div class="cd"><div class="ct">Contraintes et actions signalées dans la période</div>${m.constraints.map(c=>`<p><b>${fD(c.date)} · ${escHtml(c.localite==='tous'?'Chantier':LOC.find(l=>l.id===c.localite)?.nm||c.localite)}</b> — ${escHtml(c.observation||'Fait non précisé')}${c.action?'<br>Action : '+escHtml(c.action):''}</p>`).join('')}</div>`;
   h+=`<details class="cd no-print"><summary>Synthèse à partager</summary><pre class="wa-txt" id="wa_weekly">${escHtml(weeklyText(m))}</pre><button class="bp" onclick="copyWA('weekly')">Copier la synthèse hebdomadaire</button></details></div>`;
   return h;
+}
+
+
+// Onglet Rapport hebdomadaire : ne modifie aucune saisie ou autorisation.
+const SW_UI=new Map();
+function weeklyDocumentState(){
+ const context=[SESSION?.user?.id,ACTIVE_PROJECT_ID].join('|');
+ if(!SW_UI.has(context))SW_UI.set(context,{anchor:weeklyDefault(),selection:new Set(),rows:[],message:''});
+ return SW_UI.get(context);
+}
+function weeklyDocumentAllowed(){return !!SESSION&&!!ACTIVE_PROJECT_ID&&PROJECT_REGISTRY.projects.some(p=>p.id===ACTIVE_PROJECT_ID);}
+function currentWeeklyDocument(){
+ const state=weeklyDocumentState();
+ return window.SiyoWeeklyReport.model({locs:LOC,reports:db,constraints:dailyConstraints(),project:projectName(),monday:weeklyMonday(state.anchor),to:today(),start:PROJECT_CONFIG.identity?.startDate,materialTracking:materialTracking()});
+}
+function weeklyDocumentDate(input){
+ const state=weeklyDocumentState();
+ if(!weeklyValidDate(input)||input>today()){toast('Choisissez une date au plus tard aujourd’hui.');draw();return;}
+ const date=weeklyMonday(input);
+ if(date!==state.anchor){state.anchor=date;state.selection.clear();state.rows=[];state.message='';}
+ draw();
+}
+function weeklyDocMove(n){const d=weeklyShift(weeklyDocumentState().anchor,7*n);if(d<=today())weeklyDocumentDate(d);}
+function pgWeeklyDocument(){
+ if(!weeklyDocumentAllowed())return'<main class="mn">Le projet n’est pas accessible.</main>';
+ const s=weeklyDocumentState();
+ if(!window.SiyoWeeklyReport)return'<main class="mn">Impossible de charger le rapport hebdomadaire. Rechargez SIYO Pilot.</main>';
+ if(syncing||PROJECT_LOADING)return'<main class="mn" role="status">Chargement de la base centrale…</main>';
+ if(!online)return'<main class="mn"><section class="cd">Connectez-vous à la base centrale pour préparer le rapport.<br><button type="button" class="bs" onclick="reload()">Actualiser</button></section></main>';
+ const m=currentWeeklyDocument(),disabled=m.hasData?'':'disabled',word=m.hasData&&window.SiyoWeeklyWord?'':'disabled';
+ return `<main class="sw-main"><div class="cd sw-controls no-print"><label>Semaine (choisir un jour)<input class="fi" type="date" max="${today()}" value="${s.anchor}" onchange="weeklyDocumentDate(this.value)"></label>
+ <button class="bs" onclick="weeklyDocMove(-1)">Précédente</button><button class="bs" onclick="weeklyDocMove(1)" ${weeklyShift(s.anchor,7)>today()?'disabled':''}>Suivante</button>
+ <button class="bp" ${disabled} onclick="exportWeeklyDocument('pdf')">PDF</button><button class="bs" ${word} onclick="exportWeeklyDocument('word')">Word modifiable</button></div>
+ <p id="sw-message" role="status">${escHtml(s.message||(!m.hasData?'Aucun rapport de la semaine : exports désactivés.':'Word : copie modifiable pour la phase d’essai. Vos changements dans Word ne modifient pas SIYO Pilot.'))}</p>
+ ${m.hasData&&canReadFiles()?'<details class="cd sw-details no-print"><summary>Photos et PV de la semaine</summary><p>Sélection facultative (6 photos et 4 PDF max.). Les PDF sont annexés à l’export PDF ; Word en indique les références. Vous pouvez aussi ajouter des images dans Word.</p><div id="sw-files" class="sw-file-list" role="group" aria-label="Pièces jointes de la semaine">Chargement…</div></details>':''}
+ ${window.SiyoWeeklyReport.html(m)}</main>`;
+}
+function setWeeklyFile(i,on){
+ const s=weeklyDocumentState(),f=s.rows[i];if(!f||!canReadFiles())return;
+ if(on)s.selection.add(f.id);else s.selection.delete(f.id);
+}
+async function refreshWeeklyDocumentFiles(){
+ const host=document.getElementById('sw-files');
+ if(!host||!weeklyDocumentAllowed()||!online||!canReadFiles())return;
+ const s=weeklyDocumentState(),anchor=s.anchor,owner=fileContext().key,req=Symbol(),m=currentWeeklyDocument();s.req=req;
+ const parts=await Promise.allSettled(m.dates.map(d=>fileMetadata(fileContext(d),fileIds(db[d]))));
+ if(!host.isConnected||V!=='weeklydoc'||fileContext().key!==owner||s.anchor!==anchor||s.req!==req)return;
+ const good=parts.flatMap(p=>p.status==='fulfilled'?p.value:[]).filter(f=>['image/jpeg','image/png','application/pdf'].includes(f.mime_type));
+ s.rows=[...new Map(good.map(f=>[f.id,f])).values()];
+ s.selection=new Set([...s.selection].filter(id=>s.rows.some(f=>f.id===id)));
+ host.innerHTML=(parts.some(p=>p.status==='rejected')?'<p>Certaines pièces ne sont pas accessibles. Elles ne seront pas incluses.</p>':'')+(s.rows.length?s.rows.map((f,i)=>`<label><input type="checkbox" ${s.selection.has(f.id)?'checked':''} onchange="setWeeklyFile(${i},this.checked)"><span><b>${escHtml(f.description||f.filename)}</b><br><span class="sw-scope">${escHtml(fD(f.report_date))} · ${escHtml(fileScopeName(f.scope))} · ${f.mime_type==='application/pdf'?'PDF':'Photo'}</span></span></label>`).join(''):'<p>Aucune pièce jointe accessible sur la semaine.</p>');
+}
+function weeklyDocDataUrl(bytes){
+ return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('Photo illisible.'));r.readAsDataURL(new Blob([bytes],{type:'image/jpeg'}));});
+}
+async function exportWeeklyDocument(type){
+ if(!['pdf','word'].includes(type)||V!=='weeklydoc'||!weeklyDocumentAllowed()||!online||FILE_BUSY||syncing||PROJECT_LOADING)return;
+ const s=weeklyDocumentState(),m=currentWeeklyDocument(),owner=fileContext().key,anchor=s.anchor;
+ if(!m.hasData)return;
+ const files=canReadFiles()?s.rows.filter(f=>s.selection.has(f.id)&&m.dates.includes(f.report_date)&&f.project_id===ACTIVE_PROJECT_ID):[];
+ const photos=files.filter(f=>f.mime_type.startsWith('image/')),pdfs=files.filter(f=>f.mime_type==='application/pdf');
+ if(photos.length>6||pdfs.length>4){s.message='Sélectionnez au plus 6 photos et 4 PDF.';document.getElementById('sw-message').textContent=s.message;return;}
+ function current(){return V==='weeklydoc'&&weeklyDocumentAllowed()&&online&&fileContext().key===owner&&s.anchor===anchor&&(!files.length||canReadFiles());}
+ const annexes=[];fileBusy(true,'Préparation du rapport hebdomadaire…');
+ try{
+  for(const f of photos){
+   if(!current())throw new Error('Le projet ou la période a changé.');
+   const dataUrl=await weeklyDocDataUrl(await photoForPdf(await checkedFileBytes(f),f.mime_type));
+   m.photos.push({dataUrl,caption:[f.description||f.filename,fD(f.report_date),fileScopeName(f.scope)].join(' · ')});
+  }
+  for(const f of pdfs){
+   if(!current())throw new Error('Le projet ou la période a changé.');
+   if(type==='pdf')annexes.push({...f,scopeLabel:fileScopeName(f.scope),bytes:await checkedFileBytes(f)});
+   else m.notes.push('PDF sélectionné (non incorporé au Word) : '+f.filename+' · '+fD(f.report_date)+' · '+(f.description||''));
+  }
+  if(!current())throw new Error('Le projet ou la période a changé.');
+  const name='Rapport-hebdomadaire-'+projectIdSlug(projectShortName())+'-'+anchor;
+  if(type==='word'){
+   if(!window.SiyoWeeklyWord)throw new Error('Export Word indisponible. Rechargez SIYO Pilot.');
+   window.SiyoWeeklyWord.download(m,name+'.docx');
+  }else{
+   if(!window.PDFLib)throw new Error('Export PDF indisponible. Rechargez SIYO Pilot.');
+   const base=await window.SiyoWeeklyReport.pdf(m,window.PDFLib,pdfSafeText);
+   const bytes=annexes.length?await buildReportPdf(base,annexes,{project:m.project,date:m.period}):base;
+   if(!current())throw new Error('Le projet ou la période a changé.');
+   fileDownload(new Blob([bytes],{type:'application/pdf'}),name+'.pdf');
+  }
+  s.message=type==='word'?'Copie Word modifiable préparée.':'PDF préparé.';
+ }catch(e){s.message='Export non réalisé : '+(e.message||'erreur inconnue');}
+ finally{fileBusy(false);const msg=document.getElementById('sw-message');if(msg)msg.textContent=s.message;}
 }
 
 function pgRapport(){const body=pgDailyRapport();return (canReadReportHistory()?`<div class="mn history-toolbar no-print"><button class="bs" onclick="openReportHistory()">Historique des versions</button><span>${DB_VERSIONS[SD]?'Rapport affiché : v'+DB_VERSIONS[SD]:''}</span></div>`:'')+body+renderReportFiles()+renderReportHistory();}
